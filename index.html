@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#12433f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>My Documents</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1c2321;--muted:#6b7472;--accent:#12433f;--line:#e2e0d8;--danger:#9c2f2f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,"Segoe UI",Roboto,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+header{position:sticky;top:0;z-index:5;background:var(--accent);color:#fff;display:flex;align-items:center;gap:10px;padding:12px 14px;padding-top:calc(12px + env(safe-area-inset-top))}
+header h1{font-size:19px;margin:0;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#back{background:rgba(255,255,255,.16);border:0;color:#fff;font-size:20px;width:38px;height:38px;border-radius:11px;line-height:1;padding:0}
+main{padding:14px 14px calc(48px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
+button,select,input,textarea{font-family:inherit}
+.btn{display:block;width:100%;padding:15px 16px;border-radius:14px;border:0;background:var(--accent);color:#fff;font-size:17px;font-weight:600;margin:0 0 10px}
+.btn.alt{background:#fff;color:var(--accent);border:1.5px solid var(--accent)}
+.btn.danger{background:#fff;color:var(--danger);border:1.5px solid var(--danger)}
+.search{width:100%;padding:13px 14px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font-size:16px;margin-bottom:12px}
+.sec{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:20px 2px 8px;font-weight:700}
+.row{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:13px;padding:13px 14px;margin-bottom:8px}
+.row .txt{flex:1;min-width:0}
+.rt{font-weight:600;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs{color:var(--muted);font-size:13.5px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .x{background:transparent;border:0;color:var(--muted);font-size:20px;padding:4px 6px;line-height:1}
+.empty{color:var(--muted);background:var(--card);border:1px dashed var(--line);border-radius:13px;padding:18px;text-align:center;font-size:15.5px}
+.dt{width:100%;font-size:21px;font-weight:700;border:0;border-bottom:1.5px solid var(--line);background:transparent;padding:6px 2px 10px;margin-bottom:10px}
+.body{width:100%;min-height:50vh;border:1.5px solid var(--line);border-radius:13px;background:var(--card);padding:13px 14px;font-size:18px;line-height:1.55;resize:vertical}
+.tools{display:flex;gap:8px;margin:10px 0}
+.tool{flex:1;padding:13px 10px;border-radius:12px;border:1.5px solid var(--line);background:#fff;color:var(--ink);font-size:15.5px;font-weight:600}
+.tool.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.status{color:var(--muted);font-size:14px;min-height:20px;margin:2px 2px 12px}
+.foot{color:var(--muted);font-size:13px;text-align:center;margin-top:26px}
+.foot button{background:none;border:0;color:var(--muted);text-decoration:underline;font-size:13px;padding:6px}
+#print{display:none}
+.pbody{white-space:pre-wrap;font-size:12pt;line-height:1.5}
+@media print{
+  header,main{display:none !important}
+  body{background:#fff}
+  #print{display:block}
+  #print h1{font-size:18pt;margin:0 0 12pt}
+  @page{margin:18mm}
+}
+</style>
+</head>
+<body>
+<header><button id="back" hidden aria-label="Back">&#8592;</button><h1 id="title">My Documents</h1></header>
+<main id="main"></main>
+<div id="print"></div>
+<script>
+(function(){
+"use strict";
+var KEY="nabil-docs-v1";
+var S={docs:[],folders:[]};
+var route={name:"home"};
+var query="";
+var mainEl=document.getElementById("main");
+var titleEl=document.getElementById("title");
+var backEl=document.getElementById("back");
+var printEl=document.getElementById("print");
+var saveTimer=null,rec=null,listening=false;
+
+function load(){
+  try{
+    var raw=localStorage.getItem(KEY);
+    if(raw){var d=JSON.parse(raw);if(d&&Array.isArray(d.docs)){S={docs:d.docs,folders:Array.isArray(d.folders)?d.folders:[]};}}
+  }catch(e){}
+}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(S));return true;}catch(e){return false;}}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
+function docById(id){for(var i=0;i<S.docs.length;i++){if(S.docs[i].id===id)return S.docs[i];}return null;}
+function folderById(id){for(var i=0;i<S.folders.length;i++){if(S.folders[i].id===id)return S.folders[i];}return null;}
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function nameOf(d){var t=(d.title||"").trim();return t||"Untitled";}
+function when(ts){try{var d=new Date(ts);return d.toLocaleDateString(undefined,{day:"numeric",month:"short"})+" "+d.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"});}catch(e){return "";}}
+function sortedDocs(l){return l.slice().sort(function(a,b){return (b.updated||0)-(a.updated||0);});}
+
+function render(){
+  if(route.name==="doc"){renderDoc();return;}
+  if(route.name==="folder"){renderFolder();return;}
+  renderHome();
+}
+function go(r,replace){
+  route=r;
+  try{history.pushState({r:route},"","#"+(route.name==="doc"?"d/"+route.id:route.name==="folder"?"f/"+route.id:"home"));}catch(e){}
+  window.scrollTo(0,0);
+  render();
+}
+function setHeader(t,showBack){titleEl.textContent=t;backEl.hidden=!showBack;}
+
+function docRow(d){
+  var snip=(d.body||"").replace(/\s+/g," ").slice(0,90);
+  return '<div class="row" data-doc="'+d.id+'"><div class="txt"><div class="rt" dir="auto">'+esc(nameOf(d))+'</div><div class="rs">'+(snip?esc(snip):esc(when(d.updated)))+'</div></div></div>';
+}
+function folderRow(f){
+  var n=S.docs.filter(function(d){return d.folder===f.id;}).length;
+  return '<div class="row" data-folder="'+f.id+'"><div class="txt"><div class="rt" dir="auto">'+'\uD83D\uDCC1 '+esc(f.name)+'</div><div class="rs">'+n+(n===1?" document":" documents")+'</div></div><button class="x" data-delfolder="'+f.id+'" aria-label="Delete folder">\u2715</button></div>';
+}
+
+function renderHome(){
+  setHeader("My Documents",false);
+  var h="";
+  h+='<input id="q" class="search" type="search" placeholder="Search documents" value="'+esc(query)+'" autocomplete="off">';
+  h+='<button class="btn" id="newdoc">+ New document</button>';
+  h+='<button class="btn alt" id="newfolder">+ New folder</button>';
+  var q=query.trim().toLowerCase();
+  if(q){
+    var hits=sortedDocs(S.docs.filter(function(d){return (nameOf(d)+" "+(d.body||"")).toLowerCase().indexOf(q)>=0;}));
+    h+='<div class="sec">Results ('+hits.length+')</div>';
+    h+= hits.length? hits.map(docRow).join("") : '<div class="empty">Nothing matches that word.</div>';
+  }else{
+    if(S.folders.length){h+='<div class="sec">Folders</div>'+S.folders.map(folderRow).join("");}
+    h+='<div class="sec">Documents</div>';
+    var all=sortedDocs(S.docs);
+    h+= all.length? all.map(docRow).join("") : '<div class="empty">No documents yet. Tap + New document.</div>';
+  }
+  h+='<div class="foot"><button id="backup">Save a backup copy</button></div>';
+  mainEl.innerHTML=h;
+  var qEl=document.getElementById("q");
+  qEl.addEventListener("input",function(){
+    query=qEl.value;
+    renderHome();
+    var n=document.getElementById("q");
+    if(n){n.focus();try{n.setSelectionRange(n.value.length,n.value.length);}catch(e){}}
+  });
+  document.getElementById("newdoc").addEventListener("click",function(){newDoc(null);});
+  document.getElementById("newfolder").addEventListener("click",newFolder);
+  document.getElementById("backup").addEventListener("click",backup);
+  Array.prototype.forEach.call(mainEl.querySelectorAll("[data-doc]"),function(el){
+    el.addEventListener("click",function(){openDoc(el.getAttribute("data-doc"));});
+  });
+  Array.prototype.forEach.call(mainEl.querySelectorAll("[data-folder]"),function(el){
+    el.addEventListener("click",function(ev){if(ev.target.hasAttribute("data-delfolder"))return;go({name:"folder",id:el.getAttribute("data-folder")});});
+  });
+  Array.prototype.forEach.call(mainEl.querySelectorAll("[data-delfolder]"),function(b){
+    b.addEventListener("click",function(ev){ev.stopPropagation();delFolder(b.getAttribute("data-delfolder"));});
+  });
+}
+
+function renderFolder(){
+  var f=folderById(route.id);
+  if(!f){go({name:"home"});return;}
+  setHeader(f.name,true);
+  var list=sortedDocs(S.docs.filter(function(d){return d.folder===f.id;}));
+  var h='<button class="btn" id="newdoc">+ New document here</button>';
+  h+='<div class="sec">In this folder</div>';
+  h+= list.length? list.map(docRow).join("") : '<div class="empty">Empty folder. Tap + New document here.</div>';
+  mainEl.innerHTML=h;
+  document.getElementById("newdoc").addEventListener("click",function(){newDoc(f.id);});
+  Array.prototype.forEach.call(mainEl.querySelectorAll("[data-doc]"),function(el){
+    el.addEventListener("click",function(){openDoc(el.getAttribute("data-doc"));});
+  });
+}
+
+function renderDoc(){
+  var d=docById(route.id);
+  if(!d){go({name:"home"});return;}
+  setHeader("Document",true);
+  var opts='<option value="">No folder</option>'+S.folders.map(function(f){
+    return '<option value="'+f.id+'"'+(d.folder===f.id?" selected":"")+'>'+esc(f.name)+'</option>';
+  }).join("");
+  var h="";
+  h+='<input id="dTitle" class="dt" placeholder="Title" dir="auto" value="'+esc(d.title||"")+'">';
+  h+='<textarea id="dBody" class="body" dir="auto" placeholder="Start writing...">'+esc(d.body||"")+'</textarea>';
+  h+='<div class="tools"><button id="mic" class="tool" type="button">'+'\uD83C\uDFA4 Dictate'+'</button>'+
+     '<select id="lang" class="tool" style="flex:0 0 45%"><option value="en-US">English</option><option value="ar-MA">'+'\u0627\u0644\u0639\u0631\u0628\u064a\u0629'+'</option></select></div>';
+  h+='<select id="dFolder" class="tool" style="width:100%;margin-bottom:10px">'+opts+'</select>';
+  h+='<div class="status" id="status">Saved on this phone</div>';
+  h+='<button class="btn alt" id="pdf" type="button">Export as PDF</button>';
+  h+='<button class="btn danger" id="del" type="button">Delete document</button>';
+  mainEl.innerHTML=h;
+  var tEl=document.getElementById("dTitle"),bEl=document.getElementById("dBody"),st=document.getElementById("status");
+  function touch(){
+    d.title=tEl.value;d.body=bEl.value;d.updated=Date.now();
+    st.textContent="Saving...";
+    clearTimeout(saveTimer);
+    saveTimer=setTimeout(function(){st.textContent=persist()?"Saved on this phone":"Could not save on this phone.";},400);
+  }
+  tEl.addEventListener("input",touch);
+  bEl.addEventListener("input",touch);
+  document.getElementById("dFolder").addEventListener("change",function(ev){
+    d.folder=ev.target.value||null;d.updated=Date.now();persist();st.textContent="Saved on this phone";
+  });
+  document.getElementById("pdf").addEventListener("click",function(){exportPDF(d);});
+  document.getElementById("del").addEventListener("click",function(){
+    if(!confirm("Delete this document? It cannot be brought back."))return;
+    stopRec();
+    S.docs=S.docs.filter(function(x){return x.id!==d.id;});
+    persist();
+    go({name:"home"});
+  });
+  setupMic(bEl,st);
+}
+
+function newDoc(folderId){
+  var d={id:uid(),title:"",body:"",folder:folderId||null,updated:Date.now()};
+  S.docs.push(d);persist();
+  go({name:"doc",id:d.id});
+  setTimeout(function(){var t=document.getElementById("dTitle");if(t)t.focus();},80);
+}
+function openDoc(id){go({name:"doc",id:id});}
+function newFolder(){
+  var name=prompt("Folder name");
+  if(!name)return;
+  name=name.trim();
+  if(!name)return;
+  S.folders.push({id:uid(),name:name});
+  persist();render();
+}
+function delFolder(id){
+  var f=folderById(id);
+  if(!f)return;
+  var n=S.docs.filter(function(d){return d.folder===id;}).length;
+  var msg="Delete folder \""+f.name+"\"?"+(n?" Its "+n+" document(s) stay, just outside the folder.":"");
+  if(!confirm(msg))return;
+  S.folders=S.folders.filter(function(x){return x.id!==id;});
+  S.docs.forEach(function(d){if(d.folder===id)d.folder=null;});
+  persist();render();
+}
+function backup(){
+  try{
+    var blob=new Blob([JSON.stringify(S,null,1)],{type:"application/json"});
+    var a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);
+    a.download="my-documents-backup.json";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1500);
+  }catch(e){}
+}
+
+/* dictation */
+var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function setupMic(bEl,st){
+  var mic=document.getElementById("mic");
+  if(!SR){
+    mic.textContent="\uD83C\uDFA4 Dictation not supported";
+    mic.disabled=true;mic.style.opacity=".55";
+    return;
+  }
+  mic.addEventListener("click",function(){
+    if(listening){stopRec();return;}
+    var langEl=document.getElementById("lang");
+    try{rec=new SR();}catch(e){st.textContent="Dictation could not start.";return;}
+    rec.lang=langEl?langEl.value:"en-US";
+    rec.continuous=true;
+    rec.interimResults=true;
+    var base=bEl.value;
+    var finalText="";
+    rec.onresult=function(ev){
+      var interim="";
+      for(var i=ev.resultIndex;i<ev.results.length;i++){
+        var r=ev.results[i];
+        if(r.isFinal)finalText+=r[0].transcript;
+        else interim+=r[0].transcript;
+      }
+      bEl.value=base+(base&&!/\s$/.test(base)?" ":"")+finalText+interim;
+      bEl.dispatchEvent(new Event("input"));
+    };
+    rec.onerror=function(ev){
+      if(ev.error==="not-allowed"||ev.error==="service-not-allowed")st.textContent="Microphone blocked. Allow it in Chrome, then try again.";
+      else if(ev.error==="no-speech")st.textContent="I heard nothing. Tap Dictate and speak.";
+      else if(ev.error==="network")st.textContent="Dictation needs internet. Text typing still works.";
+      else st.textContent="Dictation stopped.";
+    };
+    rec.onend=function(){
+      listening=false;
+      if(mic){mic.classList.remove("on");mic.textContent="\uD83C\uDFA4 Dictate";}
+    };
+    try{rec.start();}catch(e){st.textContent="Dictation could not start.";return;}
+    listening=true;
+    mic.classList.add("on");
+    mic.textContent="\u23F9 Stop";
+    st.textContent="Listening... tap Stop when done.";
+  });
+}
+function stopRec(){
+  if(rec&&listening){try{rec.stop();}catch(e){}}
+  listening=false;
+  var mic=document.getElementById("mic");
+  if(mic){mic.classList.remove("on");mic.textContent="\uD83C\uDFA4 Dictate";}
+}
+
+/* PDF */
+function exportPDF(d){
+  printEl.innerHTML='<h1 dir="auto">'+esc(nameOf(d))+'</h1><div class="pbody" dir="auto">'+esc(d.body||"")+'</div>';
+  var done=false;
+  function after(){if(done)return;done=true;window.removeEventListener("afterprint",after);printEl.innerHTML="";}
+  window.addEventListener("afterprint",after);
+  setTimeout(function(){try{window.print();}catch(e){}setTimeout(after,60000);},120);
+}
+
+/* boot */
+backEl.addEventListener("click",function(){try{history.back();}catch(e){go({name:"home"});}});
+window.addEventListener("popstate",function(){
+  var hash=(location.hash||"").replace(/^#/,"");
+  if(hash.indexOf("d/")===0&&docById(hash.slice(2))){route={name:"doc",id:hash.slice(2)};}
+  else if(hash.indexOf("f/")===0&&folderById(hash.slice(2))){route={name:"folder",id:hash.slice(2)};}
+  else route={name:"home"};
+  render();
+});
+window.addEventListener("beforeunload",function(){persist();});
+document.addEventListener("visibilitychange",function(){if(document.hidden)persist();});
+
+load();
+(function(){
+  var hash=(location.hash||"").replace(/^#/,"");
+  if(hash.indexOf("d/")===0&&docById(hash.slice(2)))route={name:"doc",id:hash.slice(2)};
+  else if(hash.indexOf("f/")===0&&folderById(hash.slice(2)))route={name:"folder",id:hash.slice(2)};
+})();
+render();
+if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(function(){});}
+})();
+</script>
+</body>
+</html>
