@@ -110,6 +110,9 @@ function renderHome(){
   h+='<input id="q" class="search" type="search" placeholder="Search documents" value="'+esc(query)+'" autocomplete="off">';
   h+='<button class="btn" id="newdoc">+ New document</button>';
   h+='<button class="btn alt" id="newfolder">+ New folder</button>';
+  h+='<div id="folderForm" style="display:none;background:#fff;border:1.5px solid var(--line);border-radius:13px;padding:12px;margin-bottom:12px">';
+  h+='<input id="folderName" class="search" style="margin-bottom:8px" placeholder="Folder name" dir="auto" autocomplete="off">';
+  h+='<div style="display:flex;gap:8px"><button class="btn" id="folderAdd" type="button" style="margin:0">Create folder</button><button class="btn alt" id="folderCancel" type="button" style="margin:0">Cancel</button></div></div>';
   var q=query.trim().toLowerCase();
   if(q){
     var hits=sortedDocs(S.docs.filter(function(d){return (nameOf(d)+" "+(d.body||"")).toLowerCase().indexOf(q)>=0;}));
@@ -131,7 +134,20 @@ function renderHome(){
     if(n){n.focus();try{n.setSelectionRange(n.value.length,n.value.length);}catch(e){}}
   });
   document.getElementById("newdoc").addEventListener("click",function(){newDoc(null);});
-  document.getElementById("newfolder").addEventListener("click",newFolder);
+  document.getElementById("newfolder").addEventListener("click",function(){
+    var f=document.getElementById("folderForm");
+    if(f)f.style.display="block";
+    var i=document.getElementById("folderName");
+    if(i){i.value="";i.focus();}
+  });
+  document.getElementById("folderCancel").addEventListener("click",function(){
+    var f=document.getElementById("folderForm");
+    if(f)f.style.display="none";
+  });
+  document.getElementById("folderAdd").addEventListener("click",createFolder);
+  document.getElementById("folderName").addEventListener("keydown",function(ev){
+    if(ev.key==="Enter"){ev.preventDefault();createFolder();}
+  });
   document.getElementById("backup").addEventListener("click",backup);
   Array.prototype.forEach.call(mainEl.querySelectorAll("[data-doc]"),function(el){
     el.addEventListener("click",function(){openDoc(el.getAttribute("data-doc"));});
@@ -206,11 +222,10 @@ function newDoc(folderId){
   setTimeout(function(){var t=document.getElementById("dTitle");if(t)t.focus();},80);
 }
 function openDoc(id){go({name:"doc",id:id});}
-function newFolder(){
-  var name=prompt("Folder name");
-  if(!name)return;
-  name=name.trim();
-  if(!name)return;
+function createFolder(){
+  var i=document.getElementById("folderName");
+  var name=(i?i.value:"").trim();
+  if(!name){if(i)i.focus();return;}
   S.folders.push({id:uid(),name:name});
   persist();render();
 }
